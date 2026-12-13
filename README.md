@@ -45,12 +45,8 @@ int main(int argc, char **argv)
     }
 
     char self[4096];
-#ifdef _WIN32
-    if (!_fullpath(self, argv[0], sizeof(self))) {
-#else
-    if (!realpath(argv[0], self)) {
-#endif
-        perror("self path");
+    if (lpb_executable_path(self, sizeof(self)) != LPB_OK) {
+        perror("lpb_executable_path");
         return 1;
     }
 
