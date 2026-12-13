@@ -156,6 +156,7 @@ LPB_API void lpb_config_init(lpb_config_t *c);
 LPB_API void lpb_config_init_preset(lpb_config_t *c, lpb_preset_t preset);
 LPB_API lpb_err_t lpb_config_add_rule(lpb_config_t *c, const char *path,
                                       uint32_t perms);
+LPB_API lpb_err_t lpb_executable_path(char *buf, size_t cap);
 LPB_API void lpb_caps(lpb_caps_t *caps);
 
 LPB_API const char *lpb_strerror(lpb_err_t err);
@@ -2743,6 +2744,7 @@ void lpb_destroy(lpb_t *box)
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <mach-o/dyld.h>
 #include <sys/event.h>
 #include <libproc.h>
 #include <sys/sysctl.h>
@@ -7333,6 +7335,91 @@ void lpb_destroy(lpb_t *box)
 }
 
 #endif
+
+lpb_err_t lpb_executable_path(char *buf, size_t cap)
+{
+        if (!buf || cap == 0) {
+                errno = EINVAL;
+                return LPB_ERR_INVALID_ARG;
+        }
+#if defined(__linux__)
+        char tmp[PATH_MAX];
+        ssize_t n = readlink("/proc/self/exe", tmp, sizeof(tmp) - 1);
+        if (n < 0)
+                return LPB_ERR_SYSTEM;
+        if ((size_t)n >= sizeof(tmp) - 1) {
+                errno = ENAMETOOLONG;
+                return LPB_ERR_INVALID_ARG;
+        }
+        tmp[n] = '\0';
+        size_t len = (size_t)n;
+        if (len + 1 > cap) {
+                errno = ENAMETOOLONG;
+                return LPB_ERR_INVALID_ARG;
+        }
+        memcpy(buf, tmp, len + 1);
+        return LPB_OK;
+#elif defined(__APPLE__)
+        char tmp[PATH_MAX];
+        uint32_t size = (uint32_t)sizeof(tmp);
+        if (_NSGetExecutablePath(tmp, &size) != 0) {
+                errno = (size > sizeof(tmp)) ? ENAMETOOLONG : EIO;
+                return (size > sizeof(tmp)) ?
+                        LPB_ERR_INVALID_ARG : LPB_ERR_SYSTEM;
+        }
+        char resolved[PATH_MAX];
+        const char *path = realpath(tmp, resolved) ? resolved : tmp;
+        size_t len = strlen(path);
+        if (len + 1 > cap) {
+                errno = ENAMETOOLONG;
+                return LPB_ERR_INVALID_ARG;
+        }
+        memcpy(buf, path, len + 1);
+        return LPB_OK;
+#elif defined(_WIN32)
+        DWORD size = 256;
+        wchar_t *wide = NULL;
+        for (;;) {
+                wchar_t *next = (wchar_t *)realloc(wide,
+                                                   (size_t)size * sizeof(wchar_t));
+                if (!next) {
+                        free(wide);
+                        errno = ENOMEM;
+                        return LPB_ERR_SYSTEM;
+                }
+                wide = next;
+                DWORD n = GetModuleFileNameW(NULL, wide, size);
+                if (n == 0) {
+                        free(wide);
+                        errno = EIO;
+                        return LPB_ERR_SYSTEM;
+                }
+                if (n < size - 1) {
+                        wide[n] = L'\0';
+                        break;
+                }
+                if (size > (1u << 20)) {
+                        free(wide);
+                        errno = ENAMETOOLONG;
+                        return LPB_ERR_INVALID_ARG;
+                }
+                size *= 2;
+        }
+        int n = WideCharToMultiByte(CP_UTF8, 0, wide, -1, buf, (int)cap,
+                                    NULL, NULL);
+        free(wide);
+        if (n <= 0) {
+                errno = ENAMETOOLONG;
+                return LPB_ERR_INVALID_ARG;
+        }
+        return LPB_OK;
+#else
+        (void)buf;
+        (void)cap;
+        errno = ENOTSUP;
+        return LPB_ERR_SANDBOX_SETUP;
+#endif
+}
 
 void lpb_caps(lpb_caps_t *caps)
 {
