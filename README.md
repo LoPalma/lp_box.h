@@ -2,7 +2,8 @@
 A dependency-free, single-header process isolation and resource-control layer for Linux, macOS, and Windows. Best-effort containment for semi-trusted code (not a VM or multi-tenant security boundary).
 
 ## Introduction
-I decided to build `lp_box.h` purely as a "cybersecurity experiment". I am not particularly fond of the subject, and tried accounting for all major exploits I could think of.
+I decided to build `lp_box.h` purely as a "cybersecurity experiment". I am not particularly fond of the subject, and tried accounting for all major exploits I could think of. AI was used to save me from the hustle of actually
+read through WinAPI's madness, which I still had to endure myself to understand the model, and to implement strategies. The irony is palpable given the use case but I refused to let it make significant design decisions.
 This is NOT something you should rely on if you plan on running hostile code. It's meant as a wrapper for buggy (but honest) code, such as LLM generated applications, or scripts.
 It takes a bit to set up but once it is, it's not trivially escaped.
 
