@@ -94,3 +94,8 @@ int main(int argc, char **argv)
     return code;
 }
 ````
+## Installing
+`wget` will suffice:
+```bash
+wget -O lp_box.h https://raw.githubusercontent.com/LoPalma/lp_box.h/refs/heads/main/lp_box.h
+```
